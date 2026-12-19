@@ -1,5 +1,5 @@
 // Saugo tik programos failus darbui be interneto. Asmeninių duomenų neliečia.
-const P='finansai-',C=P+'b2d5e0a14c83';
+const P='finansai-',C=P+'d4e6b27a90c1';
 const FILES=["index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"].map(f=>new URL(f,self.registration.scope).href);
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(FILES.map(u=>new Request(u,{cache:'reload'}))))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith(P)&&n!==C).map(n=>caches.delete(n))))));
