@@ -138,7 +138,7 @@ const hsh=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=
 function addOne(t,D,H,SG){let m=parse(t);if(m===null){if(t.search(BAL)>=0||norm(t).replace(/\s/g,'').length<12)return 0;m=0}
 const dm=/(\d{4})-(\d{2})-(\d{2})/.exec(t),dd=/(\d{2})[\/.](\d{2})[\/.](\d{4})/.exec(t),d0=D||(dm?dm[0]:dd?`${dd[3]}-${dd[2]}-${dd[1]}`:today()),d=isD(d0)?d0:today(),h=H===undefined?hm(t):H,nt=t.replace(tailRe(),'').slice(0,140);
 const sig=SG||hsh(d+'|'+h+'|'+t);if(!S.imp)S.imp=[];if(S.imp.includes(sig))return 0;
-if(S.tx.some(x=>x.n==nt&&x.d==d&&x.m==m&&(H===undefined||(x.h||'')==h)))return 0;
+if(S.tx.some(x=>x.n==nt&&x.d==d&&x.m==m&&(H===undefined||(x.h||'')==h))){S.imp.push(sig);return 0}
 const nm=norm(t),amount=Math.abs(m),r=Object.entries(S.rules).map(([id,v])=>[id,typeof v==='number'?{c:v,min:null,max:null,k:id}:v]).sort((a,b)=>(b[1].k||a[0]).length-(a[1].k||b[0]).length).find(([id,v])=>v.k&&nm.includes(v.k)&&(v.min==null||amount>=v.min)&&(v.max==null||amount<=v.max)),c=r?+r[1].c:dflt(nm);
 S.tx.push({id:S.nid++,d,h,a:S.def,m,c,n:nt,s:S.auto&&r&&m?1:0,x:0,l:0});S.imp.push(sig);if(S.imp.length>20000)S.imp.splice(0,S.imp.length-20000);return 1}
 function ingest(txt){let n=0;split(txt).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).forEach(t=>{n+=addOne(t)});return n}
