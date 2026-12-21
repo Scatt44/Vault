@@ -68,7 +68,7 @@ if(o.lastBk!==undefined&&!isD(o.lastBk))bad('netinkama kopijos data');
 const LIM={acc:500,cat:1000,tx:200000,lots:50000,rec:1000};for(const k in LIM){const ar=k=='lots'?lots:k=='rec'?rec:o[k];if(ar.length>LIM[k])bad('per daug įrašų ('+k+' > '+LIM[k]+')')}if(Object.keys(bud).length>2000||Object.keys(rules).length>10000)bad('per daug biudžetų ar taisyklių');
 if(o.budDays!==undefined&&(typeof o.budDays!='object'||o.budDays===null||Array.isArray(o.budDays)))bad('netinkamos biudžeto datos');const BD={};Object.entries(o.budDays||{}).forEach(([k,v])=>{if(!/^\d+$/.test(k)||!isI(v)||v<1||v>28)bad('biudžeto pradžios diena netinkama');if(C.has(+k))BD[k]=v;else fx++});
 const pk=(x,ks)=>{const r={};ks.forEach(k=>{if(Object.prototype.hasOwnProperty.call(x,k)&&x[k]!==undefined)r[k]=x[k]});return r};
-FIXN=fx;const imp=Array.isArray(o.imp)?o.imp.filter(x=>typeof x=='string'&&x.length<=24).slice(-20000):[];return{imp,ph:Object.fromEntries(['inc','exp','cut','skip','now','ago'].map(k=>[k,(Array.isArray(o.ph?.[k])?o.ph[k]:[]).filter(x=>typeof x=='string'&&x).map(x=>x.slice(0,60)).slice(0,50)])),bank:typeof o.bank=='string'?o.bank.slice(0,40):'',goals:G,loanExtra:Number.isSafeInteger(o.loanExtra)&&o.loanExtra>=0&&o.loanExtra<=1e9?o.loanExtra:0,rev:Number.isSafeInteger(o.rev)&&o.rev>0?o.rev:0,nid:Math.max(mx+1,isId(o.nid)?o.nid:1),def:A.has(o.def)&&!o.acc.find(a=>a.id==o.def)?.z?o.def:((o.acc.find(a=>!a.z)||{}).id||0),auto:!!o.auto,rules:R2,bud:B2,budDays:BD,acc:o.acc.map(x=>pk(x,['id','n','t','o','f','ap','pm','z'])),cat:o.cat.map(x=>pk(x,['id','n','k','p','ic','co'])),tx:o.tx.map(x=>pk(x,['id','d','h','a','m','c','n','s','x','l','e','lk','rc','sv'])),lots:lots.map(x=>pk(x,['id','a','u','d','p'])),rec:rec.map(x=>pk(x,['id','n','ty','m','a','to','c','ex','s','day','on','g'])),lastBk:o.lastBk}}
+FIXN=fx;const imp=Array.isArray(o.imp)?o.imp.filter(x=>typeof x=='string'&&x.length<=24).slice(-20000):[];return{log:Array.isArray(o.log)?o.log.filter(x=>x&&isS(x.t,19)&&isS(x.s,4000)).slice(-300).map(x=>({t:x.t,s:x.s})):[],imp,ph:Object.fromEntries(['inc','exp','cut','skip','now','ago'].map(k=>[k,(Array.isArray(o.ph?.[k])?o.ph[k]:[]).filter(x=>typeof x=='string'&&x).map(x=>x.slice(0,60)).slice(0,50)])),bank:typeof o.bank=='string'?o.bank.slice(0,40):'',goals:G,loanExtra:Number.isSafeInteger(o.loanExtra)&&o.loanExtra>=0&&o.loanExtra<=1e9?o.loanExtra:0,rev:Number.isSafeInteger(o.rev)&&o.rev>0?o.rev:0,nid:Math.max(mx+1,isId(o.nid)?o.nid:1),def:A.has(o.def)&&!o.acc.find(a=>a.id==o.def)?.z?o.def:((o.acc.find(a=>!a.z)||{}).id||0),auto:!!o.auto,rules:R2,bud:B2,budDays:BD,acc:o.acc.map(x=>pk(x,['id','n','t','o','f','ap','pm','z'])),cat:o.cat.map(x=>pk(x,['id','n','k','p','ic','co'])),tx:o.tx.map(x=>pk(x,['id','d','h','a','m','c','n','s','x','l','e','lk','rc','sv'])),lots:lots.map(x=>pk(x,['id','a','u','d','p'])),rec:rec.map(x=>pk(x,['id','n','ty','m','a','to','c','ex','s','day','on','g'])),lastBk:o.lastBk}}
 let LOCK='',SAVEERR='',FIXN=0;
 let S=null;try{const raw=localStorage.getItem(K);if(raw!==null)try{S=vld(JSON.parse(raw))}catch(e){LOCK=e.message||'klaida';try{localStorage.setItem(K+'_bad',raw)}catch(_){}}}catch(e){SAVEERR='Naršyklės saugykla nepasiekiama: '+e.message}
 if(!S){const E=['Maistas','Transportas','Būstas','Komunalinės','Sveikata','Pramogos','Drabužiai','Prenumeratos','Palūkanos','Kita'],I=['Atlyginimas','Kitos pajamos'];
@@ -86,7 +86,21 @@ const csvq=(s,n)=>{s=String(s);if(!n&&/^\s*[=+\-@]/.test(s))s="'"+s;return '"'+s
 const plain=c=>(c/100).toFixed(2),today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 let LASTSAVE='';
 const storedRev=()=>{try{const r=JSON.parse(localStorage.getItem(K)||'null');return r&&Number.isSafeInteger(r.rev)&&r.rev>0?r.rev:0}catch(e){return 0}};
+let NOTE='';
+const cashSum=()=>S.acc.filter(a=>!a.z&&(a.t=='CHECKING'||a.t=='CASH')).reduce((x,a)=>x+bal(a),0);
+function logAction(old){const O=new Map((old.tx||[]).map(t=>[t.id,t])),N=new Set(S.tx.map(t=>t.id)),L=[];
+const row=t=>`${t.d} ${fmt(t.m)}${t.s==1?'':' (laukia)'} ${String(t.n||'').slice(0,70)}`;
+if(!NOTE.startsWith('Atkurta')){S.tx.forEach(t=>{const p=O.get(t.id);if(!p){const dbl=t.m&&S.tx.some(x=>x.id!=t.id&&x.d==t.d&&x.m==t.m);L.push('+ '+row(t)+(!t.m?' ⚠ be sumos':dbl?' ⚠ galimas dublikatas':''))}else if(['d','m','a','s','c','n'].some(k=>p[k]!==t[k]))L.push('✎ buvo: '+row(p)+'\n   dabar: '+row(t))});
+O.forEach((t,id)=>{if(!N.has(id))L.push('− '+row(t))});
+S.acc.forEach(a=>{const p=(old.acc||[]).find(x=>x.id==a.id);if(p&&p.o!==a.o)L.push(`✎ ${a.n}: pradinis likutis ${fmt(p.o)} → ${fmt(a.o)}`)})}
+if(!NOTE&&!L.length)return;
+const head=NOTE||'Įrašų pakeitimas',more=L.length>20?`\n… ir dar ${L.length-20}`:'';
+if(!S.log)S.log=[];const n=new Date();
+S.log.push({t:today()+' '+n.toTimeString().slice(0,8),s:(head+'\n'+L.slice(0,20).join('\n')+more).slice(0,3500)+`\nTurimos lėšos po veiksmo: ${fmt(cashSum())}`});
+if(S.log.length>300)S.log.splice(0,S.log.length-300)}
+function historyBlock(){const L=(S.log||[]).slice().reverse();return `<details class="card"><summary><b>Veiksmų istorija</b> <small>· ${L.length}</small></summary>${L.map(x=>`<div style="padding:8px 0;border-bottom:1px solid var(--ln)"><small class="mu">${esc(x.t)}</small><div style="font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.s)}</div></div>`).join('')||'<p class="mu">Veiksmų dar nėra.</p>'}</details>`}
 function persist(){if(storedRev()!==(S.rev||0)){SAVEERR='Duomenys pasikeitė kitame lange ar to paties failo kopijoje. Šio lango pakeitimai NEIŠSAUGOTI, kad nebūtų perrašyti naujesni duomenys. Uždarykite kitus programos langus ir perkraukite puslapį.';return false}
+try{logAction(JSON.parse(localStorage.getItem(K)||'null')||{tx:[],acc:[]})}catch(e){}NOTE='';
 S.rev=(S.rev||0)+1;try{localStorage.setItem(K,JSON.stringify(S));SAVEERR='';LASTSAVE=new Date().toTimeString().slice(0,8);return true}catch(e){S.rev--;SAVEERR='Nepavyko išsaugoti: '+(e&&e.message||'klaida')+'. Pakeitimai gali dingti perkrovus puslapį – padarykite atsarginę kopiją.';return false}}
 const save=()=>{if(LOCK){alert('Duomenys užrakinti: pirmiausia atkurkite kopiją arba pasirinkite „Pradėti iš naujo“.');return}if(!persist()&&SAVEERR.startsWith('Duomenys pasikeitė'))alert(SAVEERR);render()};
 function setLoanExtra(v){const c=cents(v);if(c===null||c<0||c>1e9)return bad('Įveskite neneigiamą papildomą sumą (iki 2 skaitmenų po kablelio).');S.loanExtra=c;save()}
@@ -112,7 +126,8 @@ const tailRe=()=>new RegExp('(?:\\s*(?:'+[S.bank,...PH('skip')].filter(Boolean).
 const wordRe=a=>'(?<!\\p{L})(?:'+alt(a)+')(?!\\p{L})';
 const timeRe=()=>new RegExp(['(?<!\\d{4}\\s*)\\b\\d{1,2}:\\d{2}\\b','\\b\\d+\\s*min\\b\\.?',...(PH('now').length?[wordRe(PH('now'))]:[]),...(PH('ago').length?['(?<!\\p{L})(?:'+alt(PH('ago'))+')\\s+\\d+\\s*(?:min|val)(?!\\p{L})\\.?']:[])].join('|'),'giu');
 function setPh(k,v){if(!S.ph)S.ph={};S.ph[k]=v.split(/[,\n]/).map(x=>x.trim().slice(0,60)).filter(Boolean).slice(0,50);save()}
-function parse(t){const m=AMT.exec(cutT(t));if(!m)return null;const c=parseInt(m[1].replace(/[ \u00A0.]/g,'')+m[2],10);const has=k=>PH(k).some(w=>t.toLowerCase().includes(w.toLowerCase()));return !has('exp')&&has('inc')?c:-c}
+const BAL=/(?<!\p{L})liku(?:tis|tį|čio)(?!\p{L})[^\d\n]{0,25}?(?:\d{1,3}(?:[ \u00A0.]\d{3})+|\d+)[.,]\d{2}\s?(?:EUR|€)/giu;
+function parse(t){const m=AMT.exec(cutT(t).replace(BAL,' '));if(!m)return null;const c=parseInt(m[1].replace(/[ \u00A0.]/g,'')+m[2],10);const has=k=>PH(k).some(w=>t.toLowerCase().includes(w.toLowerCase()));return !has('exp')&&has('inc')?c:-c}
 const norm=t=>cutT(t).replace(new RegExp(AMT.source,'gi'),'').replace(bankRe()?new RegExp('(?<!\\p{L})'+bankRe()+'(?!\\p{L})','giu'):/(?!)/,' ').replace(skipRe(),' ').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim().toLowerCase();
 const dflt=()=>null;
 const bankRe=()=>String((S&&S.bank)||'').replace(/[.*+?^${}()|[\]\\]/g,'\$&');
@@ -120,7 +135,7 @@ const pad=n=>String(n).padStart(2,'0'),nowHM=(off=0)=>{const d=new Date(Date.now
 const hm=t=>{const m=/\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(t);if(m)return pad(+m[1])+':'+m[2];if(PH('ago').length){const r=new RegExp('(?:'+alt(PH('ago'))+')\\s+(\\d+)\\s*min','i').exec(t);if(r)return nowHM(+r[1])}return PH('now').length&&new RegExp(wordRe(PH('now')),'iu').test(t)?nowHM():''};
 function split(txt){const ix=[...txt.matchAll(timeRe())].map(m=>m.index);if(!ix.length)return txt.split(/\n\s*\n/);return [txt.slice(0,ix[0]),...ix.map((s,i)=>txt.slice(s,ix[i+1]))]}
 const hsh=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return(4294967296*(2097151&b)+(a>>>0)).toString(36)};
-function addOne(t,D,H,SG){let m=parse(t);if(m===null){if(norm(t).replace(/\s/g,'').length<12)return 0;m=0}
+function addOne(t,D,H,SG){let m=parse(t);if(m===null){if(t.search(BAL)>=0||norm(t).replace(/\s/g,'').length<12)return 0;m=0}
 const dm=/(\d{4})-(\d{2})-(\d{2})/.exec(t),dd=/(\d{2})[\/.](\d{2})[\/.](\d{4})/.exec(t),d0=D||(dm?dm[0]:dd?`${dd[3]}-${dd[2]}-${dd[1]}`:today()),d=isD(d0)?d0:today(),h=H===undefined?hm(t):H,nt=t.replace(tailRe(),'').slice(0,140);
 const sig=SG||hsh(d+'|'+h+'|'+t);if(!S.imp)S.imp=[];if(S.imp.includes(sig))return 0;
 if(S.tx.some(x=>x.n==nt&&x.d==d&&x.m==m&&(H===undefined||(x.h||'')==h)))return 0;
@@ -129,16 +144,17 @@ S.tx.push({id:S.nid++,d,h,a:S.def,m,c,n:nt,s:S.auto&&r&&m?1:0,x:0,l:0});S.imp.pu
 function ingest(txt){let n=0;split(txt).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).forEach(t=>{n+=addOne(t)});return n}
 // MacroDroid failas: kiekvienas įrašas prasideda eilute @@BANKAS|DATA LAIKAS|pranešimo tekstas (tekstas gali užimti kelias eilutes)
 function inboxImport(txt){txt=txt.replace(/^\uFEFF/,'');let seen=0,n=0,plain=false;const parts=txt.split(/@@[\p{L}_-]{1,30}[|:; \t]?/iu).slice(1);
-if(parts.length)parts.forEach(raw=>{let ch=raw;if(/\+\|\+/.test(ch))ch=ch.replace(/\+/g,' ');const k=ch.indexOf('|');let hd='',body=ch;
+const TAIL=/\n[ \t]*-?(?:\d{1,3}(?:[ \u00A0.]\d{3})+|\d+)[.,]\d{2}[ \u00A0]?(?:EUR|€)\s*$/i;/* paskutinė eilutė su vien suma = likutis */
+if(parts.length)parts.forEach(raw=>{let ch=raw.replace(TAIL,'');const hadBal=ch!==raw;if(/\+\|\+/.test(ch))ch=ch.replace(/\+/g,' ');const k=ch.indexOf('|');let hd='',body=ch;
 if(k>=0&&k<=60&&/\d/.test(ch.slice(0,k))){hd=ch.slice(0,k);body=ch.slice(k+1)}else{const m=/^\s*((?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[\/.]\d{1,2}[\/.]\d{4})?[ T]*(?:\d{1,2}:\d{2}(?::\d{2})?)?)\s*[|;]?\s*([\s\S]*)$/.exec(ch);hd=m[1];body=m[2]}
-body=body.replace(/^\[[^\]|]*\][^|]*\|/,'').replace(/\s+/g,' ').replace(/^[\s+|}]+|[\s+]+$/g,'');if(!body)return;seen++;
+body=body.replace(/^\[[^\]|]*\][^|]*\|/,'').replace(/\s+/g,' ').replace(/^[\s+|}]+|[\s+]+$/g,'');if(!body)return;seen++;if(hadBal&&parse(body)===null)return;
 let d='',dtxt=hd;const a=/(\d{4})-(\d{1,2})-(\d{1,2})/.exec(hd),b=/(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/.exec(hd),c=/(?:^|\D)(\d{1,2})-(\d{1,2})(?=\D|$)/.exec(hd);
 if(a){d=`${a[1]}-${pad(+a[2])}-${pad(+a[3])}`;dtxt=hd.replace(a[0],' ')}else if(b){d=`${b[3]}-${pad(+b[2])}-${pad(+b[1])}`;dtxt=hd.replace(b[0],' ')}else if(c&&+c[1]>=1&&+c[1]<=12&&+c[2]>=1&&+c[2]<=31){const y=+today().slice(0,4);d=`${y}-${pad(+c[1])}-${pad(+c[2])}`;if(d>today())d=`${y-1}-${pad(+c[1])}-${pad(+c[2])}`;dtxt=hd.replace(c[0],' ')}
 const tc=/(\d{1,2}):(\d{2})/.exec(dtxt)||/(?:^|\D)(\d{2})(\d{2})(?!\d)/.exec(dtxt),hh=tc&&+tc[1]<24&&+tc[2]<60?pad(+tc[1])+':'+tc[2]:'';
 n+=addOne(body,isD(d)?d:today(),hh,hsh('F|'+raw.replace(/\s+/g,' ').trim()))});
 else{plain=true;seen=split(txt).map(s=>s.trim()).filter(Boolean).length;n=ingest(txt)}return{seen,n,plain}}
 function inboxPick(){const i=document.createElement('input');i.type='file';i.onchange=()=>{const f=i.files[0];if(!f)return;if(f.size>5e6){alert('Failas per didelis (daugiau nei 5 MB). Išvalykite jį ir bandykite vėl.');return}
-const r=new FileReader();r.onerror=()=>alert('Failo nepavyko perskaityti');r.onload=()=>{const t=String(r.result),k=inboxImport(t);alert((k.plain?'Žymų „@@“ faile nerasta, tekstas apdorotas kaip paprastas.\n':'')+(k.seen?`Rasta pranešimų: ${k.seen}\nPridėta naujų įrašų: ${k.n}\nPraleista (jau įkelta arba be sumos): ${k.seen-k.n}`:'Pranešimų su suma nerasta.\nFailo pradžia:\n'+t.slice(0,200)));pend=true;tab=1;save()};r.readAsText(f)};i.click()}
+const r=new FileReader();r.onerror=()=>alert('Failo nepavyko perskaityti');r.onload=()=>{const t=String(r.result),k=inboxImport(t);alert((k.plain?'Žymų „@@“ faile nerasta, tekstas apdorotas kaip paprastas.\n':'')+(k.seen?`Rasta pranešimų: ${k.seen}\nPridėta naujų įrašų: ${k.n}\nPraleista (jau įkelta arba be sumos): ${k.seen-k.n}`:'Pranešimų su suma nerasta.\nFailo pradžia:\n'+t.slice(0,200)));NOTE=`Importas iš failo „${f.name.slice(0,60)}“: rasta ${k.seen}, pridėta ${k.n}`;pend=true;tab=1;save()};r.readAsText(f)};i.click()}
 // --- formos ---
 function form(title,fields,ok,del){const m=document.createElement('div');m.className='mod';
 m.innerHTML=`<form><h3>${esc(title)}</h3>${fields.map(f=>`<label>${esc(f.l)}${f.o?`<select name="${f.k}">${f.o.map(o=>`<option value="${o[0]}"${o[0]==f.v?' selected':''}>${esc(o[1])}</option>`).join('')}</select>`:`<input name="${f.k}" type="${f.t||'text'}" value="${esc(f.v??'')}" autocomplete="off">`}</label>${f.x||''}`).join('')}<div class="row"><button type="submit">Išsaugoti</button><button type="button" class="s" id="x">Atšaukti</button>${del?'<button type="button" class="d" id="dl">Ištrinti</button>':''}</div></form>`;
@@ -184,7 +200,7 @@ const row={d:v.d,h:v.h,a,m:ty==3?m:ty==0?-Math.abs(m):Math.abs(m),c:ty>1?null:c,
 if(t&&t.x!=1){if(t.s==0&&row.c&&t.n){const k=norm(t.n).slice(0,25).trim();if(k.length>2)S.rules[k]=row.c}Object.assign(t,row)}else{rm();S.tx.push({id:S.nid++,...row})}},
 t?()=>rm():null);
 const mm=[...document.querySelectorAll('.mod')].pop(),st=mm&&mm.querySelector('[name=ty]'),sx=mm&&mm.querySelector('[name=ex]');if(st&&sx){const L=k=>mm.querySelector('[name='+k+']').closest('label'),sh=(k,on)=>{L(k).style.display=on?'':'none'},tx=(k,v)=>{L(k).firstChild.nodeValue=v},upd=()=>{const y=st.value,tr=y=='2'||y=='4';sh('to',tr);sh('ex',y=='2');const cs=y=='0'||y=='1'||(y=='2'&&sx.value=='1');sh('c',cs);document.getElementById('catpk').style.display=cs?'':'none';cpType(y);tx('a',tr?'Iš sąskaitos':'Sąskaita');tx('to',y=='4'?'Į taupymo / investicijų sąskaitą':'Į sąskaitą');tx('ex','Rodyti analizėje kaip išlaidas (pagal temą)')};st.addEventListener('change',()=>{if(st.value=='2')sx.value='1';if(st.value=='4')sx.value='0';upd()});sx.addEventListener('change',upd);upd()}}
-function paste(){form('Įklijuoti pranešimo / SMS tekstą',[{k:'t',l:'Galima įklijuoti kelis pranešimus iš karto: kiekvienas įrašas prasideda ties laiku (pvz. 10:23) ir baigiasi prieš kitą laiką'}],v=>{const n=ingest(v.t||'');alert(n?`Pridėta: ${n}. Peržiūrėkite skiltyje „Laukia“.`:'Sumos tekste nerasta');pend=true;tab=1},null);
+function paste(){form('Įklijuoti pranešimo / SMS tekstą',[{k:'t',l:'Galima įklijuoti kelis pranešimus iš karto: kiekvienas įrašas prasideda ties laiku (pvz. 10:23) ir baigiasi prieš kitą laiką'}],v=>{const n=ingest(v.t||'');NOTE=`Įklijuotas tekstas: pridėta ${n}`;alert(n?`Pridėta: ${n}. Peržiūrėkite skiltyje „Laukia“.`:'Sumos tekste nerasta');pend=true;tab=1},null);
 const i=document.querySelector('.mod input');const ta=document.createElement('textarea');ta.name='t';ta.rows=6;i.replaceWith(ta)}
 function editCat(id){const c=S.cat.find(x=>x.id==id)||{n:'',k:'E',p:0},kids=id&&S.cat.some(x=>x.p==id);
 form(id?'Tema':'Nauja tema',[{k:'n',l:'Pavadinimas',v:c.n},{k:'k',l:'Rūšis',v:c.k,o:[['E','Išlaidos'],['I','Pajamos']]},
@@ -236,7 +252,7 @@ try{o=vld(j)}catch(e){alert('Atkūrimas nepavyko, dabartiniai duomenys nepakeist
 if(!confirm('Visi dabartiniai duomenys bus pakeisti ('+o.tx.length+' įrašų, '+o.acc.length+' sąskaitų). Prieš tai programa išsaugos dabartinių duomenų kopiją naršyklėje. Tęsti?'))return;
 const prev=S;try{localStorage.setItem(K+'_prev',JSON.stringify(prev))}catch(e){}
 S=o;S.rev=Math.max(storedRev(),prev.rev||0);try{migrate();if(!persist())throw new Error(SAVEERR||'klaida')}catch(e){S=prev;alert('Nepavyko išsaugoti, dabartiniai duomenys nepakeisti: '+e.message);return}
-LOCK='';SAVEERR='';runRec();save();alert('Duomenys atkurti'+(FIXN?'. Pašalinta nuorodų į neegzistuojančias temas: '+FIXN:''))}
+LOCK='';SAVEERR='';runRec();NOTE='Atkurta iš kopijos';save();alert('Duomenys atkurti'+(FIXN?'. Pašalinta nuorodų į neegzistuojančias temas: '+FIXN:''))}
 function pickFile(f){if(f){if(f.size>2e7){alert('Failas per didelis (daugiau nei 20 MB).');return}const r=new FileReader();r.onload=()=>restore(r.result);r.readAsText(f)}}
 function pasteRestore(){form('Atkurti iš teksto',[{k:'t',l:'Įklijuokite kopijos tekstą'}],v=>{restore(v.t||'');return false},null);const i=document.querySelector('.mod input');const ta=document.createElement('textarea');ta.name='t';ta.rows=6;i.replaceWith(ta)}
 // --- rodiniai ---
@@ -297,7 +313,7 @@ function settings(){return `<details class="card"><summary><b>Pranešimų atpaž
 <p class="mu">Taisyklė taikoma naujiems importuojamiems įrašams. Esami įrašai ir rankiniu būdu pataisytos kategorijos nekeičiami. Ilgesnis raktažodis turi pirmenybę.</p>
 <div class="row"><span class="sp"></span><button onclick="editRule('')">${I('plus')} Pridėti taisyklę</button></div>
 ${Object.entries(S.rules||{}).map(([k,r],i)=>{r=typeof r==='number'?{c:r,min:null,max:null,k}:r;const range=r.min!=null||r.max!=null?` · ${r.min!=null?'nuo '+fmt(r.min):''}${r.min!=null&&r.max!=null?' – ':''}${r.max!=null?'iki '+fmt(r.max):''}`:'';return `<div class="it" onclick="editRule(${i})"><span><b>${esc(r.k||k)}</b><br><small>${esc(cn(r.c))}${range}</small></span><small>${I('edit')}</small></div>`}).join('')||'<p class="mu">Taisyklių dar nėra.</p>'}</details>
-<details class="card"><summary><b>Temos</b></summary>${catTree()}<p><button class="s" onclick="editCat(0)">+ Nauja tema</button></p></details>`+recurringBlock()+creditBlock()}
+<details class="card"><summary><b>Temos</b></summary>${catTree()}<p><button class="s" onclick="editCat(0)">+ Nauja tema</button></p></details>`+recurringBlock()+creditBlock()+historyBlock()}
 const ym0=()=>today().slice(0,7),ids=c=>{const k=S.cat.find(x=>x.id==c);return k&&!k.p?[c,...S.cat.filter(x=>x.p==c).map(x=>x.id)]:[c]};
 const spent=(c,m)=>{const I=ids(+c);return stat(m).L.filter(t=>t.m<0&&I.includes(t.c)).reduce((x,t)=>x-t.m,0)};
 const budgetPeriod=(c)=>{const day=(S.budDays&&S.budDays[c])||1,n=new Date(),y=n.getFullYear(),mo=n.getMonth();let st=new Date(y,mo,day);if(st>n)st=new Date(y,mo-1,day);const en=new Date(st.getFullYear(),st.getMonth()+1,day-1);return{a:st.getFullYear()+'-'+pad(st.getMonth()+1)+'-'+pad(st.getDate()),b:en.getFullYear()+'-'+pad(en.getMonth()+1)+'-'+pad(en.getDate())}};
